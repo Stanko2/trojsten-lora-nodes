@@ -1,0 +1,2 @@
+-I/home/stanko/Documents/trojsten/Sustredka-hry/LoRa-modules/firmware/include
+-DCORE_DEBUG_LEVEL=0
