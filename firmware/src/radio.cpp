@@ -7,10 +7,11 @@
 #include <Arduino.h>
 #include <string.h>
 
-// Ambient-noise command. The module answers C1 00 01 and one RSSI byte.
+// Ambient-noise read: register 0x00, one byte. The module answers C1 00 01 and the RSSI byte.
 // C1 00 02 with the noise in the last byte is accepted as well.
-// Anything else is kept as a possible on-air frame.
-static const uint8_t kCadCmd[] = {0xC0, 0xC1, 0xC2, 0xC3};
+// The address and length are required. A bare C0 C1 C2 C3 stays open, and the next UART
+// bytes — the packet — are taken as that command instead of going on the air.
+static const uint8_t kCadCmd[] = {0xC0, 0xC1, 0xC2, 0xC3, 0x00, 0x01};
 
 static uint8_t powerBits(uint8_t dbm) {
     switch (dbm) {
@@ -28,6 +29,8 @@ static uint8_t powerBits(uint8_t dbm) {
 bool Radio::auxHigh() const {
     return digitalRead(kPinAux) == HIGH;
 }
+
+bool Radio::auxIsHigh() const { return auxHigh(); }
 
 void Radio::enterMode0() {
     digitalWrite(kPinM0, LOW);
@@ -85,7 +88,8 @@ bool Radio::takeTxDone() {
 }
 
 bool Radio::startCad() {
-    if (!idle() || bursting_ || !auxHigh()) return false;
+    // AUX may still be low from the previous op. CadWaitAux waits for it.
+    if (!idle() || bursting_) return false;
     t0_ = millis();
     cad_ready_ = false;
     phase_ = Phase::CadWaitAux;
@@ -102,6 +106,8 @@ bool Radio::takeCad(bool& channel_busy) {
 bool Radio::startConfig(const RadioCfg& cfg) {
     if (!idle()) return false;
     cfg_ = cfg;
+    module_ok_ = false;
+    cfg_len_ = 0;
     discard_rx_ = true;
     t0_ = millis();
     phase_ = Phase::CfgWaitAux;
@@ -148,6 +154,7 @@ void Radio::closeBurst() {
     bursting_ = false;
     if (len == 0) return;
 
+    if (phase_ == Phase::CfgWriteWait) noteConfigReply(copy, len);
     if (discard_rx_) return;
 
     if (phase_ == Phase::CadWaitResp) {
@@ -246,16 +253,20 @@ void Radio::advance() {
     case Phase::CfgSettle:
         if ((auxHigh() && static_cast<uint32_t>(now - t0_) > 10u) || static_cast<uint32_t>(now - t0_) > 300u) {
             Serial2.updateBaudRate(9600);
-            uint8_t cmd[10] = {0xC0, 0x00, 0x07, 0x00, 0x00, 0x00, 0, 0, cfg_.channel, 0x90};
-            cmd[6] = static_cast<uint8_t>(0xE0 | (cfg_.air_idx & 7u));
-            cmd[7] = static_cast<uint8_t>(0x20 | powerBits(cfg_.power));
+            reg0_ = static_cast<uint8_t>(0xE0 | (cfg_.air_idx & 7u));
+            reg1_ = static_cast<uint8_t>(0x20 | powerBits(cfg_.power));
+            // ADDH, ADDL, NETID, REG0, REG1, channel, REG3, crypt. Crypt reads back as 0.
+            uint8_t cmd[12] = {0xC0, 0x00, 0x09, 0x00, 0x00, 0x00, reg0_, reg1_, cfg_.channel, 0x90, 0x00, 0x00};
+            cfg_len_ = 0;
             Serial2.write(cmd, sizeof cmd);
             t0_ = now;
             phase_ = Phase::CfgWriteWait;
         }
         break;
     case Phase::CfgWriteWait:
-        if ((auxHigh() && static_cast<uint32_t>(now - t0_) > 20u) || static_cast<uint32_t>(now - t0_) > 800u) {
+        // AUX is already high when the write starts, so do not leave on that.
+        // Stay until the C1 echo arrives, or 500 ms, then return to mode 0.
+        if (module_ok_ || static_cast<uint32_t>(now - t0_) > 500u) {
             enterMode0();
             t0_ = now;
             phase_ = Phase::CfgExitWait;
@@ -270,6 +281,15 @@ void Radio::advance() {
             phase_ = Phase::Idle;
         }
         break;
+    }
+}
+
+void Radio::noteConfigReply(const uint8_t* data, size_t len) {
+    for (size_t i = 0; i < len && cfg_len_ < sizeof cfg_buf_; ++i) cfg_buf_[cfg_len_++] = data[i];
+    for (size_t i = 0; i + 10 <= cfg_len_; ++i) {
+        if (cfg_buf_[i] != 0xC1 || cfg_buf_[i + 1] != 0x00 || cfg_buf_[i + 2] != 0x09) continue;
+        const uint8_t* b = cfg_buf_ + i + 3;
+        if (b[3] == reg0_ && b[4] == reg1_ && b[5] == cfg_.channel && b[6] == 0x90) module_ok_ = true;
     }
 }
 

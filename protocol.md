@@ -179,7 +179,7 @@ Payload length is at most 192. Scope values on `SEND`, `DISPLAY`, and `RECV`:
 
 `SEND` text is the plaintext, 0–160 bytes. Direct uses `to` 1–64 and group 0, and goes out in the clear. Broadcast uses `to` 0 and group 0, also in the clear. Group uses group 1–7, and an unknown group is `ERR`. `DISPLAY` with scope 3 updates this node's OLED and puts nothing on the air. Scope 0–2 is a display packet on the air.
 
-`STATUS` reply, 14 bytes: node id u8, mesh u8, role u8, battery millivolts u16 LE, channel u8, air rate u32 LE, power dBm u8, hop limit u8, USB-up u8, BLE-up u8. USB-up means a host frame arrived in the last few seconds. BLE-up is the GATT link.
+`STATUS` reply, 16 bytes: node id u8, mesh u8, role u8, battery millivolts u16 LE, channel u8, air rate u32 LE, power dBm u8, hop limit u8, USB-up u8, BLE-up u8, AUX-high u8, module-ok u8. USB-up means a host frame arrived in the last few seconds. BLE-up is the GATT link. AUX-high is the E22 AUX pin at the moment of the reply. Module-ok means the last configuration write was echoed with the registers that were sent.
 
 `GROUP_LIST` is answered on the link only. It is never sent on the air. `local_only` 0 on put or delete also originates the matching management packet. `local_only` 1 writes NVS only.
 

@@ -53,6 +53,8 @@ public:
     bool inboxEmpty() const { return inbox_count_ == 0; }
 
     Store& store() { return *store_; }
+    bool radioAuxHigh() const { return radio_ != nullptr && radio_->auxIsHigh(); }
+    bool radioReady() const { return radio_ != nullptr && radio_->moduleOk(); }
 
 private:
     enum : uint8_t { PhQueued = 0, PhCad = 1, PhTx = 2, PhAck = 3 };

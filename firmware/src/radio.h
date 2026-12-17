@@ -31,6 +31,9 @@ public:
 
     bool noiseKnown() const { return noise_known_; }
     int noiseDbm() const { return noise_dbm_; }
+    // True after a configuration write is echoed back with the registers we sent.
+    bool moduleOk() const { return module_ok_; }
+    bool auxIsHigh() const;
 
 private:
     enum class Phase : uint8_t {
@@ -55,6 +58,7 @@ private:
     void closeBurst();
     void advance();
     void pushAir(const uint8_t* burst, size_t len);
+    void noteConfigReply(const uint8_t* data, size_t len);
     void enterMode0();
     bool auxHigh() const;
 
@@ -67,6 +71,11 @@ private:
     bool cad_busy_ = false;
     bool noise_known_ = false;
     int noise_dbm_ = 0;
+    bool module_ok_ = false;
+    uint8_t reg0_ = 0;
+    uint8_t reg1_ = 0;
+    uint8_t cfg_buf_[40]{};
+    uint8_t cfg_len_ = 0;
 
     RadioCfg cfg_{};
     bool discard_rx_ = false;

@@ -88,7 +88,7 @@ void UsbLink::handle(Node& node, Ui& ui, bool ble_up, uint8_t type, const uint8_
         return;
     case kStatus: {
         const RadioCfg cfg = node.store().radio();
-        uint8_t body[14]{};
+        uint8_t body[16]{};
         body[0] = kNodeId;
         body[1] = node.store().meshOn() ? 1 : 0;
         body[2] = static_cast<uint8_t>(node.store().role());
@@ -99,7 +99,9 @@ void UsbLink::handle(Node& node, Ui& ui, bool ble_up, uint8_t type, const uint8_
         body[11] = cfg.hops;
         body[12] = hostUp() ? 1 : 0;
         body[13] = ble_up ? 1 : 0;
-        sendFrame(kStatus, body, 14);
+        body[14] = node.radioAuxHigh() ? 1 : 0;
+        body[15] = node.radioReady() ? 1 : 0;
+        sendFrame(kStatus, body, 16);
         return;
     }
     case kGroupPut:
